@@ -6,7 +6,7 @@ GRAMMARS := go python javascript typescript tsx java c cpp c_sharp rust ruby \
 	json yaml toml sql hcl vue svelte markdown
 TAGS := grammar_subset $(addprefix grammar_subset_,$(GRAMMARS))
 
-.PHONY: build install install-skill test
+.PHONY: build install install-skill test bench
 build:
 	go build -tags '$(TAGS)' -o jrep ./cmd/jrep
 
@@ -20,3 +20,9 @@ install-skill:
 
 test:
 	go test ./...
+
+# End-to-end latency, bytes and memory against a fake Jev server (see
+# bench/main.go). Corpora are git repos named S, M and L in BENCH_CORPORA.
+BENCH_CORPORA ?= $(HOME)/Storage/jrep-bench/corpora
+bench: build
+	go run ./bench -jrep ./jrep -corpora $(BENCH_CORPORA) $(BENCH_FLAGS)
