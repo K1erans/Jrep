@@ -65,6 +65,6 @@ In this order, cheapest first:
 
 Tests are skipped unless a question is about tests or you add `--tests`;
 docs are skipped unless you add `--docs`. Generated
-files (lockfiles, source maps, minified bundles, SVGs, `node_modules`) and
+files (lockfiles, source maps, minified bundles, SVGs, `node_modules`, `vendor`) and
 translation catalogs are skipped unless you name them as a path. Files over
 1 MB are skipped and listed on stderr.

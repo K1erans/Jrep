@@ -431,7 +431,7 @@ func TestDocsAndGeneratedFilesAreLeftOutAndReported(t *testing.T) {
 			t.Fatalf("%s isn't sent by default", r.Path)
 		}
 	}
-	want := "jrep: 1 generated file not searched (lockfiles, source maps, minified, SVG, node_modules; name it to include)\n" +
+	want := "jrep: 1 generated file not searched (lockfiles, source maps, minified, SVG, node_modules, vendor; name it to include)\n" +
 		"jrep: 1 doc not searched (use --docs to include)\n" +
 		"jrep: asking Jev about 2 chunks\n"
 	if h.errOut.String() != want {
@@ -496,7 +496,7 @@ func TestPrepassWithNoKeywordsNamesTheFlag(t *testing.T) {
 // brokenWrites is a cache that opens but can't save answers.
 type brokenWrites struct{ *cache.Memory }
 
-func (brokenWrites) Put(cache.Key, float64) error { return errors.New("disk full") }
+func (brokenWrites) PutAnswers([]cache.Answer) error { return errors.New("disk full") }
 
 func TestCacheThatFailsToSaveWarnsOnce(t *testing.T) {
 	project(t, billing)

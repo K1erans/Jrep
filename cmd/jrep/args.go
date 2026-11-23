@@ -37,9 +37,15 @@ Prints matching line ranges, best first. Exit status: 0 match, 1 no match, 2 err
 Environment:
   TYPESAFE_API_KEY       API key (only needed when an answer isn't cached)
   TYPESAFE_BASE_URL      API base URL (default https://api.typesafe.ai)
-  JREP_MAX_RPS           requests per second ceiling (default 320; halves on 429s)
-  JREP_MAX_TPS           tokens per second ceiling (default 400000)
+  JREP_MAX_RPS           fixed requests per second ceiling; unset, jrep finds the
+                         account's rate (starts at 320, or what it learned last
+                         time, and tries up to 3200), halving on 429s
+  JREP_MAX_TPS           fixed tokens per second ceiling (unset: starts at 400000
+                         or the learned rate, tries up to 4000000). Setting
+                         either turns off remembering the rate between runs
   JREP_CACHE_DIR         cache folder (default: jrep in the user cache folder)
+  JREP_NO_DAEMON=1       don't start or use the background helper that keeps
+                         connections to TypeSafe open between runs (see README)
 `
 
 // errHelp asks for the usage text on stdout and a zero exit.

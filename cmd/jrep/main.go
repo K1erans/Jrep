@@ -40,6 +40,9 @@ type app struct {
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == relayArg {
+		os.Exit(relayMain(os.Args[2]))
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := realApp(os.Stdout, os.Stderr).run(ctx, os.Args[1:])
 	stop()
@@ -63,6 +66,10 @@ func realApp(stdout, stderr io.Writer) app {
 			if opts.TokensPerSecond, err = envRate("JREP_MAX_TPS"); err != nil {
 				return nil, err
 			}
+			if dir, err := cacheDir(); err == nil { // the rate limit learned, for next time
+				opts.StateFile = filepath.Join(dir, "ratelimits.json")
+			}
+			opts.Relay = relayDialer() // nil when JREP_NO_DAEMON is set
 			return jev.NewHTTP(key, opts), nil
 		},
 		openCache: func(repo, model string) (cache.Cache, func() error, error) {
@@ -225,7 +232,7 @@ func (a app) reportSkipped(rep jinter.Report, cfg config) {
 		fmt.Fprintf(a.stderr, "jrep: %d test %s not searched (use --tests to include)\n", rep.Tests, plural(rep.Tests, "file", "files"))
 	}
 	if rep.Generated > 0 {
-		fmt.Fprintf(a.stderr, "jrep: %d generated %s not searched (lockfiles, source maps, minified, SVG, node_modules; name %s to include)\n",
+		fmt.Fprintf(a.stderr, "jrep: %d generated %s not searched (lockfiles, source maps, minified, SVG, node_modules, vendor; name %s to include)\n",
 			rep.Generated, plural(rep.Generated, "file", "files"), plural(rep.Generated, "it", "them"))
 	}
 	if rep.Translations > 0 {

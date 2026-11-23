@@ -40,7 +40,7 @@ Every search goes through Jev, and there is no regex mode. Files are split into 
 19. As a developer, I want `--no-ignore`, so that I can search ignored files on purpose.
 19a. As a coding agent, I want test files and test data skipped unless I pass `--tests` or my question is about tests, so that the code under test isn't crowded out of the results, but a search for tests finds them.
 19b. As a coding agent, I want docs skipped unless I pass `--docs`, so that prose describing a feature doesn't crowd out its code.
-19c. As a developer, I want lockfiles, source maps, minified bundles, SVGs, `node_modules` and translation catalogs skipped unless named, so that I don't pay for files that never answer a question.
+19c. As a developer, I want lockfiles, source maps, minified bundles, SVGs, `node_modules`, `vendor` folders and translation catalogs skipped unless named, so that I don't pay for files that never answer a question.
 20. As a developer, I want binary files skipped silently, so that they never reach Jev.
 21. As a coding agent, I want files over `--max-filesize` (default 1 MB) skipped and listed on stderr, so that nothing is skipped without my knowing.
 22. As a coding agent, I want the skip message to say how to include those files (`--max-filesize 0`), so that I can rerun at once.

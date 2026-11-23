@@ -18,7 +18,7 @@ jrep "retries failed payments" src/
 | Ignored files | `.gitignore` is followed by default. `--no-ignore` turns it off. |
 | Test files | Skipped by default (they crowd out the code they test). Included when a question is about tests ("the tests for retries", "mocks the client"), or with `--tests`. |
 | Docs | Markdown, reStructuredText and AsciiDoc skipped by default, for the same reason. `--docs` includes them. |
-| Generated files | Lockfiles, source maps, minified bundles, SVGs and `node_modules` are always skipped unless named. |
+| Generated files | Lockfiles, source maps, minified bundles, SVGs and `node_modules`/`vendor` folders are always skipped unless named. |
 | Results | Line ranges with a probability, best first, short by default. |
 | Cache | SQLite (`modernc.org/sqlite`), one database per repository (shared by its worktrees) in the user cache folder. |
 | Model | Pinned version (`jev-1.13.0`), overridable with `--model`. |
@@ -94,7 +94,7 @@ no matches above 0.60 (best: 0.21 src/util/http.ts:5-40)
 - Inside a git repo, use `git ls-files --cached --others --exclude-standard`, so ignore rules match git exactly.
 - Outside a repo, walk the folder and parse `.gitignore` files directly.
 - Skip binary files (a NUL byte in the first 8 KB). Files are opened in parallel to check.
-- Skip generated files: lockfiles, source maps, minified bundles, SVGs and anything in `node_modules` (often missing from `.gitignore`). In one project a lockfile was 70% of the tokens a scan would send. Skip docs unless `--docs`: they describe behaviour too and crowd out code, and were 11% of one large repo's tokens. Always skip translation catalogs (`.po`, `.xliff`, `.arb`, `.strings`, and JSON/YAML/TOML/properties/XML under `locale(s)`, `i18n`, `l10n`, `translation(s)` or `lang(s)` folders): the same strings in every language never say what code does. In miniflux they were 43% of a scan's chunks, and replaying 28 cached questions without them left every target's rank unchanged. Like tests, all of these are counted on stderr, and naming a file or folder searches it.
+- Skip generated files: lockfiles, source maps, minified bundles, SVGs and anything in `node_modules` or `vendor` (often missing from `.gitignore`, or committed on purpose). In one project a lockfile was 70% of the tokens a scan would send. Skip docs unless `--docs`: they describe behaviour too and crowd out code, and were 11% of one large repo's tokens. Always skip translation catalogs (`.po`, `.xliff`, `.arb`, `.strings`, and JSON/YAML/TOML/properties/XML under `locale(s)`, `i18n`, `l10n`, `translation(s)` or `lang(s)` folders): the same strings in every language never say what code does. In miniflux they were 43% of a scan's chunks, and replaying 28 cached questions without them left every target's rank unchanged. Like tests, all of these are counted on stderr, and naming a file or folder searches it.
 - Skip files over `--max-filesize` (default 1 MB, `0` = no limit). Files that size are almost always generated: bundles, minified JS, lockfiles, data dumps. One 1 MB file is ~330K tokens, about 3 s of the token rate limit, and its matches are mostly noise.
 - Never skip silently: list skipped files on stderr (`skipped 2 files over 1 MB: dist/app.js, …`) so the agent knows and can rerun with `--max-filesize 0`.
 
@@ -203,6 +203,25 @@ jinter/search/          key → cache → Jev → rank
 
 jrep keeps its cache in its own folder (`JREP_CACHE_DIR`, or `jrep` in the
 user cache folder), not jinter's default, through `Engine.OpenCache`.
+
+Connections outlive a run through a relay (`cmd/jrep/relay.go`,
+`jinter/jev/relay.go`). A run that calls Jev dials a unix socket. If no
+relay answers, the run starts one in the background (`jrep
+--internal-relay <socket>`) and goes direct itself. The relay is an HTTP
+proxy holding the HTTPS/HTTP/2 connections; each run keeps its own walk,
+cache, rate limiter, output and API key, so there is nothing to pass
+through or keep consistent. Measured on 2026-11-22: a new connection
+costs two round trips (20–120 ms to TypeSafe's Cloudflare edge from here,
+up to ~200 ms on slower links) and ~5.4 KB of handshake. Cloudflare
+closed an idle HTTP/2 connection somewhere between 4 and 8 minutes, but
+kept one open through 8 idle minutes when it was pinged every 15 s. So
+the relay pings idle connections (which also finds dead ones) and exits
+after 10 idle minutes. Persisting TLS session tickets instead was
+rejected: Go's client resumes in one round trip (no 0-RTT), so it would
+only save the certificate bytes. `JREP_NO_DAEMON=1` turns the relay off.
+Within a run, the first call to a host now goes alone until it has a
+connection, so the rest share one HTTP/2 connection instead of each
+handshaking (`jinter/jev/firstconn.go`).
 
 ## Testing
 
