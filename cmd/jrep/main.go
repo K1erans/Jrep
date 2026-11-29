@@ -13,13 +13,13 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/K1erans/jinter"
-	"github.com/K1erans/jinter/cache"
-	"github.com/K1erans/jinter/jev"
-	"github.com/K1erans/jinter/prefilter"
-	"github.com/K1erans/jinter/walk"
+	"github.com/K1erans/Jrep"
+	"github.com/K1erans/Jrep/cache"
+	"github.com/K1erans/Jrep/jev"
+	"github.com/K1erans/Jrep/prefilter"
+	"github.com/K1erans/Jrep/walk"
 
-	"jrep/internal/output"
+	"github.com/K1erans/Jrep/internal/output"
 )
 
 const (
@@ -94,17 +94,9 @@ func realApp(stdout, stderr io.Writer) app {
 }
 
 // cacheDir is the folder holding cache databases: $JREP_CACHE_DIR, or jrep
-// inside the user cache folder (~/Library/Caches/jrep on macOS). It isn't
-// jinter's default, so answers cached before jrep used jinter are kept.
+// inside the user cache folder (~/Library/Caches/jrep on macOS).
 func cacheDir() (string, error) {
-	if d := os.Getenv("JREP_CACHE_DIR"); d != "" {
-		return d, nil
-	}
-	base, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "jrep"), nil
+	return cache.Dir()
 }
 
 // noKey stands in for the Jev client when no API key is set, so searches
@@ -142,7 +134,7 @@ func (a app) search(ctx context.Context, cfg config) (int, error) {
 		return exitMatch, a.clearCache(repo)
 	}
 
-	// jinter's pre-pass error doesn't name the flag, so check first.
+	// jrep.Engine's pre-pass error doesn't name the flag, so check first.
 	if cfg.Prepass && cfg.Keywords == "" && len(prefilter.Keywords(cfg.Questions)) == 0 {
 		return exitError, errors.New("-s: no keywords left in the question after dropping common words; pass --keywords")
 	}
@@ -150,20 +142,20 @@ func (a app) search(ctx context.Context, cfg config) (int, error) {
 	if err != nil {
 		return exitError, err
 	}
-	// jinter reports a cache that won't open and one that fails later to
+	// jrep.Engine reports a cache that won't open and one that fails later to
 	// the same callback, already explained in the first case only.
 	opened := true
-	engine := jinter.Engine{Client: client, OpenCache: func(repo, model string) (cache.Cache, func() error, error) {
+	engine := jrep.Engine{Client: client, OpenCache: func(repo, model string) (cache.Cache, func() error, error) {
 		c, closeCache, err := a.openCache(repo, model)
 		opened = err == nil
 		return c, closeCache, err
 	}}
 	maxSize := cfg.MaxFileSize
 	if maxSize == 0 {
-		maxSize = -1 // jinter reads 0 as its default
+		maxSize = -1 // jrep.Query reads 0 as its default
 	}
 	warned := false
-	rep, err := engine.Search(ctx, jinter.Query{
+	rep, err := engine.Search(ctx, jrep.Query{
 		Questions:   cfg.Questions,
 		Paths:       cfg.Paths,
 		Prepass:     cfg.Prepass,
@@ -189,12 +181,12 @@ func (a app) search(ctx context.Context, cfg config) (int, error) {
 				fmt.Fprintf(a.stderr, "jrep: warning: %v\n", err)
 			}
 		},
-		OnFiles: func(rep jinter.Report) { a.reportSkipped(rep, cfg) },
+		OnFiles: func(rep jrep.Report) { a.reportSkipped(rep, cfg) },
 		OnAsk: func(n int) {
 			fmt.Fprintf(a.stderr, "jrep: asking Jev about %d %s\n", n, plural(n, "chunk", "chunks"))
 		},
 	})
-	if errors.Is(err, jinter.ErrNotAsked) {
+	if errors.Is(err, jrep.ErrNotAsked) {
 		return exitError, fmt.Errorf("--refine: no cached answers for %q: ask it first, over the same files, or drop --refine", cfg.Refine)
 	}
 	if err != nil {
@@ -223,7 +215,7 @@ func (a app) search(ctx context.Context, cfg config) (int, error) {
 
 // reportSkipped says on stderr which files were left out, so none are
 // skipped silently. It runs before any chunk is sent to Jev.
-func (a app) reportSkipped(rep jinter.Report, cfg config) {
+func (a app) reportSkipped(rep jrep.Report, cfg config) {
 	a.reportOversize(rep.Oversize, cfg.MaxFileSize)
 	if rep.TestsIncluded {
 		fmt.Fprintln(a.stderr, "jrep: searching test files too, since the question is about tests")

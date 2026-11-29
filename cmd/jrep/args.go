@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/K1erans/jinter"
+	"github.com/K1erans/Jrep"
 )
 
 const usage = `usage: jrep [flags] "question" [path...]
@@ -44,6 +44,7 @@ Environment:
                          or the learned rate, tries up to 4000000). Setting
                          either turns off remembering the rate between runs
   JREP_CACHE_DIR         cache folder (default: jrep in the user cache folder)
+  JREP_PARSER            parser backend routing (e.g. "typescript=c,go=tsasm")
   JREP_NO_DAEMON=1       don't start or use the background helper that keeps
                          connections to TypeSafe open between runs (see README)
 `
@@ -119,8 +120,8 @@ func parseArgs(args []string) (config, error) {
 	cfg := config{
 		Threshold:   0.6,
 		Top:         10,
-		MaxFileSize: jinter.DefaultMaxFileSize,
-		Model:       jinter.DefaultModel,
+		MaxFileSize: jrep.DefaultMaxFileSize,
+		Model:       jrep.DefaultModel,
 	}
 	var extra stringList
 

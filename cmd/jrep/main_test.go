@@ -15,9 +15,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/K1erans/jinter/cache"
-	"github.com/K1erans/jinter/jev"
-	"github.com/K1erans/jinter/jev/jevtest"
+	"github.com/K1erans/Jrep/cache"
+	"github.com/K1erans/Jrep/jev"
+	"github.com/K1erans/Jrep/jev/jevtest"
 )
 
 // project writes a small non-git source tree and moves into it.

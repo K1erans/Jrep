@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/K1erans/jinter/search"
+	"github.com/K1erans/Jrep/search"
 )
 
 var payments = search.Result{

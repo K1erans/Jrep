@@ -29,7 +29,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/K1erans/jinter/jev"
+	"github.com/K1erans/Jrep/jev"
 )
 
 // relayArg is the hidden first argument that runs jrep as the relay.

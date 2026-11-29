@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/K1erans/jinter/search"
+	"github.com/K1erans/Jrep/search"
 )
 
 // Text prints matches best first. A question with no match gets one plain
