@@ -108,14 +108,6 @@ func (noKey) Ask(context.Context, jev.Request) (jev.Response, error) {
 }
 
 func (a app) run(ctx context.Context, args []string) int {
-	if len(args) > 0 {
-		switch args[0] {
-		case "check":
-			return a.runCheck(ctx, args[1:])
-		case "rules":
-			return a.runRules(args[1:])
-		}
-	}
 	cfg, err := parseArgs(args)
 	if errors.Is(err, errHelp) {
 		fmt.Fprint(a.stdout, usage)

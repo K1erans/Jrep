@@ -2,9 +2,9 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/K1erans/Jrep.svg)](https://pkg.go.dev/github.com/K1erans/Jrep)
 
-**`grep` for what code *does*** — and a standalone Go library and rule checker built on TypeSafe's Jev model.
+**`grep` for what code *does*** — built on TypeSafe's Jev model.
 
-Ask in plain words and get back the functions that do it, ranked by probability. Save recurring questions as behavioral rules in `.jrep.yaml`, scope them with include/exclude globs and `--diff`, and run them locally or in CI.
+Ask in plain words and get back the functions that do it, ranked by probability. Scope searches with include/exclude globs and `--diff`.
 
 ```sh
 $ jrep "retries failed payments" src/
@@ -12,14 +12,14 @@ $ jrep "retries failed payments" src/
 0.81  src/jobs/payment-worker.ts:40-95  handlePaymentFailure(job)
 ```
 
-`jrep` matches on behavior rather than identifier names, so an agent or developer does not need to guess whether the codebase calls a concept `retryFailedPayment`, `backoffCharge`, or `requeueInvoice`. Use `rg` for exact strings and symbol names; use `jrep` to find where a behavior lives or enforce behavioral rules across a repo.
+`jrep` matches on behavior rather than identifier names, so an agent or developer does not need to guess whether the codebase calls a concept `retryFailedPayment`, `backoffCharge`, or `requeueInvoice`. Use `rg` for exact strings and symbol names; use `jrep` to find where a behavior lives.
 
 ## Why jrep
 
 - **Syntax-aware chunking across 206 languages, with a `go/parser` fast path.** Splits files into function, method, and class chunks (~10 to 300 lines) with pure-Go tree-sitter (`gotreesitter`, 206 embedded grammars), plus optional C tree-sitter (`-tags jrep_cgo`) and `tsasm` (`-tags jrep_tsasm`) backends. Go files use a `go/parser` fast path (**233 MB/s** on Apple M3).
 - **Aggressive noise filtering before the network.** Follows `.gitignore` and automatically skips binaries, lockfiles, installed dependencies (`node_modules`, `vendor`), translation catalogs, docs, files over 1 MB, and test files (unless your question asks about tests or you pass `--tests`). Nothing is skipped silently: `stderr` reports every skipped count before any chunk is sent to Jev.
-- **Saved rules, include/exclude globs, `--diff`, and `--strip-comments`.** Define reusable searches and behavioral lint rules in `.jrep.yaml` (managed via `jrep rules` and run with `jrep check`). Rules sharing the same scope are automatically batched into one scan. `--diff` / `--diff-base` scopes scans down to only changed functions, and `--strip-comments` strips comments via AST before sending code to Jev.
-- **Multi-chunk and multi-question packing (`-q`).** Packs up to 24 KB of chunks from a file into one Jev call and asks every `-q` question (or every batched rule) in that same request, cutting scan tokens by about a third.
+- **Include/exclude globs, `--diff`, and `--strip-comments`.** `--include` / `--exclude` limit which repo-relative paths are searched. `--diff` / `--diff-base` scopes scans down to only changed functions, and `--strip-comments` strips comments via AST before sending code to Jev.
+- **Multi-chunk and multi-question packing (`-q`).** Packs up to 24 KB of chunks from a file into one Jev call and asks every `-q` question in that same request, cutting scan tokens by about a third.
 - **Cheap retry narrowing (`--refine`).** Re-asks a reworded question on only the 300 chunks that scored highest on an earlier cached question (**~9% cost**).
 - **Line-number-free SQLite cache shared across git worktrees.** Cache keys hash `(model, normalized question, repo-relative path, chunk code)` without line numbers, so editing the top of a file only re-asks the modified function. Reads 20,000 cached answers in **4.8 ms** and finishes a warm repository search in **17.7 ms**.
 - **Adaptive rate limiting & persistent connections.** Probes your account's rate limit automatically (remembered in `ratelimits.json`) and uses a small background relay helper (`jrep --internal-relay`) to skip TCP/TLS handshakes between CLI invocations.
@@ -72,56 +72,6 @@ jrep --json "retries failed payments" src/
 
 **Exit codes (search):** `0` when at least one chunk matches, `1` when nothing reaches `--threshold` (prints the highest-scoring candidate), and `2` on error.
 
-## Saved Rules and `jrep check`
-
-Store recurring searches and behavioral lint rules in `.jrep.yaml` (auto-discovered walking up to the repository root, or passed via `-c/--config`):
-
-```yaml
-defaults:
-  threshold: 0.6
-  strip_comments: true
-  exclude:
-    - "**/generated/**"
-
-rules:
-  - id: payments-only-in-billing
-    question: "calls the payment provider API directly"
-    description: "Route all payment provider calls through src/billing."
-    paths: [src/**]
-    exclude: [src/billing/**]
-    threshold: 0.7
-    severity: error        # error | warning | info
-    tags: [architecture, billing]
-
-  - id: raw-sql-concat
-    question: "builds SQL queries by string concatenation or formatting"
-    severity: error
-    tags: [security]
-```
-
-Manage rules from the CLI or edit `.jrep.yaml` directly:
-
-```sh
-jrep rules init
-jrep rules add payments-only-in-billing "calls the payment provider API directly" \
-  --paths "src/**" --exclude "src/billing/**" --severity error --tag architecture
-jrep rules list
-jrep rules validate
-jrep rules rm payments-only-in-billing
-```
-
-Run rules locally or in CI:
-
-```sh
-jrep check                           # run all enabled rules
-jrep check --diff-base main          # check only functions changed on this branch
-jrep check --tag security            # filter by tag
-jrep check --rule raw-sql-concat     # run specific rule(s)
-jrep check --fail-on warning --json  # fail on warnings too, emit JSON lines
-```
-
-**Exit codes (`check`):** `0` when no match has severity `>= --fail-on` (default `error`), `1` when failing violations are found, and `2` on error. Rules that share the same effective path scope and options are automatically batched into a single scan so extra rules cost almost nothing.
-
 > [!NOTE]
 > Every uncached chunk searched is sent to TypeSafe, and cost scales with the amount of code scanned (~0.7 cents and ~1 second per 400 chunks). Scope searches to the deepest likely folder or use `--diff` / `--diff-base`; `stderr` prints `jrep: asking Jev about N chunks` whenever uncached chunks are sent.
 
@@ -169,7 +119,6 @@ func main() {
 | Package | Responsibility |
 |---|---|
 | [`jrep`](jrep.go) | Top-level `Engine`, `Query`, `Report`, `DiskCache`, `ClearCache` |
-| [`rules`](rules) | `.jrep.yaml` rule loading, validation, CRUD, filtering, and scope-batched evaluation |
 | [`walk`](walk) | Repository discovery, `.gitignore`, doublestar globs, git diff hunk scoping, and file classification |
 | [`chunk`](chunk) | Syntax-aware function chunking (`go/parser` + `parse`) and AST comment stripping |
 | [`parse`](parse) | Syntax trees behind one interface: `gotreesitter` by default, C tree-sitter (`-tags jrep_cgo`), `tsasm` (`-tags jrep_tsasm`) |
@@ -177,7 +126,7 @@ func main() {
 | [`jev`](jev) | Jev HTTP client with adaptive rate limiting, retries, and connection relay; [`jevtest`](jev/jevtest) fakes it offline |
 | [`cache`](cache) | Direct-driver SQLite and in-memory caches for Jev answers and file chunk layouts |
 | [`search`](search) | Concurrent layout loading, request packing, cache lookup, Jev dispatch, and ranking |
-| [`cmd/jrep`](cmd/jrep) | CLI (`jrep`, `jrep check`, `jrep rules`, and `--internal-relay`) |
+| [`cmd/jrep`](cmd/jrep) | CLI (`jrep` and `--internal-relay`) |
 
 ## Parser Backends
 
@@ -206,4 +155,4 @@ TLA+ models under [`verification/`](verification) verify the adaptive rate limit
 
 ## Agent Skill
 
-[`skills/jrep/SKILL.md`](skills/jrep/SKILL.md) teaches coding agents how to scope searches, batch questions with `-q`, use `--diff` and `--exclude`, and run saved rules with `jrep check`. Run `make install-skill` to copy it to `~/.claude/skills/jrep/`.
+[`skills/jrep/SKILL.md`](skills/jrep/SKILL.md) teaches coding agents how to scope searches, batch questions with `-q`, and use `--diff` and `--exclude`. Run `make install-skill` to copy it to `~/.claude/skills/jrep/`.
