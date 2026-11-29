@@ -22,6 +22,8 @@ one folder you're confident holds the code, as deep as you're sure of:
   under `storage/`, request handlers under `api/` or `ui/`.
 - Go as deep as you're sure of: `src/billing/retry/` costs less than
   `src/billing/`, which costs less than `src/`.
+- Narrow further with `--include 'src/**'`, `--exclude 'src/billing/**'`,
+  `--diff` (uncommitted edits), or `--diff-base main` (branch changes).
 - Start with one folder. Add a second, or step up to the parent, only after
   a search misses. Search the whole repo only when you have no idea where
   the code lives.
@@ -40,6 +42,9 @@ one folder you're confident holds the code, as deep as you're sure of:
   at almost no extra cost.
 
       jrep "validates webhook signatures" -q "parses webhook payloads" internal/webhooks/
+
+- Pass `--strip-comments` when checking for actual behavior so comments
+  don't create false positives or steer the result.
 
 ## 3. Read the results
 

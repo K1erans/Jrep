@@ -156,19 +156,24 @@ func (a app) search(ctx context.Context, cfg config) (int, error) {
 	}
 	warned := false
 	rep, err := engine.Search(ctx, jrep.Query{
-		Questions:   cfg.Questions,
-		Paths:       cfg.Paths,
-		Prepass:     cfg.Prepass,
-		Keywords:    cfg.Keywords,
-		Refine:      cfg.Refine,
-		Threshold:   cfg.Threshold,
-		Top:         cfg.Top,
-		NoIgnore:    cfg.NoIgnore,
-		Tests:       cfg.Tests,
-		Docs:        cfg.Docs,
-		MaxFileSize: maxSize,
-		Model:       cfg.Model,
-		NoCache:     cfg.NoCache,
+		Questions:     cfg.Questions,
+		Paths:         cfg.Paths,
+		Include:       cfg.Include,
+		Exclude:       cfg.Exclude,
+		Diff:          cfg.Diff,
+		DiffBase:      cfg.DiffBase,
+		StripComments: cfg.StripComments,
+		Prepass:       cfg.Prepass,
+		Keywords:      cfg.Keywords,
+		Refine:        cfg.Refine,
+		Threshold:     cfg.Threshold,
+		Top:           cfg.Top,
+		NoIgnore:      cfg.NoIgnore,
+		Tests:         cfg.Tests,
+		Docs:          cfg.Docs,
+		MaxFileSize:   maxSize,
+		Model:         cfg.Model,
+		NoCache:       cfg.NoCache,
 		// A broken cache costs money, not correctness: warn once and carry on.
 		OnCacheError: func(err error) {
 			if warned {

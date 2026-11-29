@@ -22,6 +22,11 @@ Prints matching line ranges, best first. Exit status: 0 match, 1 no match, 2 err
   --keywords 'a|b|c'     regex for the -s pre-pass (default: words from the question)
   --refine "earlier"     retry a reworded question cheaply: search only the 300 chunks
                          that best matched an earlier question (its answers are cached)
+  --include 'src/**'     only search repo-relative paths matching glob (repeatable)
+  --exclude 'vendor/**'  skip repo-relative paths matching glob (repeatable)
+  --diff                 only search chunks touched by uncommitted git changes
+  --diff-base main       only search chunks changed since ref (or git range a..b)
+  --strip-comments       strip source comments before sending code to Jev
   --threshold 0.6        minimum probability to count as a match
   --top 10               maximum results per question (0 = no limit)
   --json                 one JSON object per match
@@ -53,21 +58,26 @@ Environment:
 var errHelp = errors.New("help requested")
 
 type config struct {
-	Questions   []string
-	Paths       []string
-	Prepass     bool
-	Keywords    string
-	Refine      string
-	Threshold   float64
-	Top         int
-	JSON        bool
-	NoIgnore    bool
-	Tests       bool
-	Docs        bool
-	MaxFileSize int64
-	Model       string
-	NoCache     bool
-	ClearCache  bool
+	Questions     []string
+	Paths         []string
+	Include       []string
+	Exclude       []string
+	Diff          bool
+	DiffBase      string
+	StripComments bool
+	Prepass       bool
+	Keywords      string
+	Refine        string
+	Threshold     float64
+	Top           int
+	JSON          bool
+	NoIgnore      bool
+	Tests         bool
+	Docs          bool
+	MaxFileSize   int64
+	Model         string
+	NoCache       bool
+	ClearCache    bool
 }
 
 type stringList []string
@@ -123,11 +133,16 @@ func parseArgs(args []string) (config, error) {
 		MaxFileSize: jrep.DefaultMaxFileSize,
 		Model:       jrep.DefaultModel,
 	}
-	var extra stringList
+	var extra, include, exclude stringList
 
 	fs := flag.NewFlagSet("jrep", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Var(&extra, "q", "")
+	fs.Var(&include, "include", "")
+	fs.Var(&exclude, "exclude", "")
+	fs.BoolVar(&cfg.Diff, "diff", false, "")
+	fs.StringVar(&cfg.DiffBase, "diff-base", "", "")
+	fs.BoolVar(&cfg.StripComments, "strip-comments", false, "")
 	fs.BoolVar(&cfg.Prepass, "s", false, "")
 	fs.StringVar(&cfg.Keywords, "keywords", "", "")
 	fs.StringVar(&cfg.Refine, "refine", "", "")
@@ -175,6 +190,15 @@ func parseArgs(args []string) (config, error) {
 		if strings.TrimSpace(q) == "" {
 			return cfg, errors.New("empty question")
 		}
+	}
+	if len(include) > 0 {
+		cfg.Include = []string(include)
+	}
+	if len(exclude) > 0 {
+		cfg.Exclude = []string(exclude)
+	}
+	if cfg.DiffBase != "" {
+		cfg.Diff = true
 	}
 	cfg.Paths = positional
 	if len(cfg.Paths) == 0 {
