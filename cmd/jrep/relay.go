@@ -194,8 +194,12 @@ func relayMain(sock string) int {
 	}
 
 	// Holding the lock, any socket there is a dead relay's.
+	// Create the socket with 0600 from birth (umask 0177) so there is no
+	// window between Listen and Chmod where it is 0700.
 	os.Remove(sock)
+	prevMask := syscall.Umask(0o177)
 	ln, err := net.Listen("unix", sock)
+	syscall.Umask(prevMask)
 	if err != nil {
 		return 1
 	}

@@ -81,11 +81,20 @@ func newFakeTypeSafe(t *testing.T) *fakeTypeSafe {
 	return f
 }
 
+// shortTempBase returns a temp directory short enough that unix domain socket
+// paths stay under maxSocketPath (100 bytes), even when $TMPDIR is deep.
+func shortTempBase() string {
+	if d := os.TempDir(); len(d) <= 40 {
+		return d
+	}
+	return "/tmp"
+}
+
 // relayEnvFor turns the relay on in a fresh runtime folder and points
 // jrep at f. It returns the relay's socket path.
 func relayEnvFor(t *testing.T, f *fakeTypeSafe) string {
 	t.Helper()
-	run, err := os.MkdirTemp("", "jr-")
+	run, err := os.MkdirTemp(shortTempBase(), "jr-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +323,12 @@ func TestCtrlCDuringARelayedSearchStopsTheCall(t *testing.T) {
 }
 
 func TestRelayIsKeyedOnHowItConnectsNotOnCredentials(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	run, err := os.MkdirTemp(shortTempBase(), "jr-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(run) })
+	t.Setenv("XDG_RUNTIME_DIR", run)
 	base, err := relaySocket()
 	if err != nil {
 		t.Fatal(err)
