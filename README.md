@@ -2,9 +2,14 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/K1erans/Jrep.svg)](https://pkg.go.dev/github.com/K1erans/Jrep)
 
-**`grep` for what code *does*** — built on TypeSafe's Jev model.
+**`grep` for what code *does*** — a Go library and CLI built on TypeSafe's Jev model.
 
 Ask in plain words and get back the functions that do it, ranked by probability. Scope searches with include/exclude globs and `--diff`.
+
+jrep comes in two parts:
+
+- **The `jrep` command** searches a repository from your terminal or a coding agent ([Ad-hoc Search](#ad-hoc-search)).
+- **The Go library** (`github.com/K1erans/Jrep`) is the engine behind the command. Import it to build your own tools on behavior search ([Go Library Usage](#go-library-usage)).
 
 ```sh
 $ jrep "retries failed payments" src/
