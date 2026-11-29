@@ -1,6 +1,6 @@
 ---
 name: jrep
-description: Find code by what it does with jrep, scoped to the folders most likely to hold it so each search costs less. Use when looking for where a behaviour is implemented and you don't know the names the code uses; use rg for exact strings and identifiers.
+description: Find code by what it does with jrep, scoped to the folders most likely to hold it so each search costs less, and run saved behavioral rules with jrep check. Use when looking for where a behaviour is implemented and you don't know the names the code uses; use rg for exact strings and identifiers.
 ---
 
 # Searching code with jrep
@@ -46,13 +46,26 @@ one folder you're confident holds the code, as deep as you're sure of:
 - Pass `--strip-comments` when checking for actual behavior so comments
   don't create false positives or steer the result.
 
-## 3. Read the results
+## 3. Saved rules (`jrep check` / `jrep rules`)
+
+When a repo has a `.jrep.yaml` file (or you want to save recurring checks):
+
+    jrep check --diff-base main     # check only functions changed on this branch
+    jrep check --tag security       # run rules matching a tag
+    jrep rules list                 # list configured rules
+    jrep rules add <id> "question" --exclude "src/allowed/**" --severity error
+
+`jrep check` batches rules with matching scopes into shared Jev calls. Exit
+code 0 means clean, 1 means violations at or above `--fail-on` (default
+`error`), 2 means error.
+
+## 4. Read the results
 
 - Output is `probability  path:start-end  signature`, best first. Read the
   ranges it prints rather than whole files.
 - Exit code 0 means matches, 1 means none above the threshold, 2 an error.
 
-## 4. When it misses
+## 5. When it misses
 
 In this order, cheapest first:
 

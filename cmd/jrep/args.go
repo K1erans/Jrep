@@ -13,9 +13,12 @@ import (
 )
 
 const usage = `usage: jrep [flags] "question" [path...]
+       jrep check [flags] [path...]
+       jrep rules <list|add|rm|validate|init> [flags]
 
 Searches code by what it does, using TypeSafe's Jev model.
 Prints matching line ranges, best first. Exit status: 0 match, 1 no match, 2 error.
+Run "jrep check -h" or "jrep rules -h" for saved-rule commands.
 
   -q "question"          extra question, repeatable; answered in the same Jev calls
   -s                     keyword pre-pass first, fewer chunks sent to Jev
