@@ -1,0 +1,72 @@
+fake Jev http://127.0.0.1:46283  rtt 0s  daemon false
+jrep /tmp/claude-1000/-home-krkea-dev-personal-Scruple/e1bf4289-dbdc-47bc-93c3-1e2a8435ddb6/scratchpad/jrep-go  latency 250ms + 4ms/KB  runs 5
+
+scenario             wall ms   1st out  1st req   cpu ms   rss MB   reqs   up bytes      down  conn   par  429s
+startup(-h)              3.9                                 15.0   binary 53.1 MB
+comparing against /home/krkea/dev/personal/Scruple/.claude/worktrees/jrep-ts/packages/jrep/dist/jrep-ts (runs alternate; ratio = second / first)
+
+startup(-h) A 4.0 ms 15.3 MB   B 3.3 ms 20.3 MB   B/A wall 0.822 rss 1.330
+
+S/cold-1q             1174.0    1167.7     30.2    236.6     47.4    100    1420621     66103    42    42     0  exit 0 out 10 ef575db9 A
+S/cold-1q~B           1131.6    1124.8     14.5    215.7     49.1    100    1426221     66103    49    49     0  exit 0 out 10 ef575db9 B
+                   B/A wall 0.964  cpu 0.912  rss 1.034  1st-req 0.481  reqs 100/100  same output
+S/cold-3q             1257.4    1251.9     30.6    253.3     47.3    100    1628641    161916    42    42     0  exit 0 out 35 da3eb8b5 A
+S/cold-3q~B           1251.1    1246.3     12.4    240.2     50.6    100    1634241    161916    45    44     0  exit 0 out 35 da3eb8b5 B
+                   B/A wall 0.995  cpu 0.948  rss 1.072  1st-req 0.404  reqs 100/100  same output
+S/newq                 765.0     756.2     16.0    192.8     33.8    100    1413816     66101    81    80     0  exit 0 out 10 49e10845 A
+S/newq~B               728.4     725.3     13.8    117.2     44.0    100    1419416     66101    81    81     0  exit 0 out 10 49e10845 B
+                   B/A wall 0.952  cpu 0.608  rss 1.302  1st-req 0.864  reqs 100/100  same output
+S/warm-1q                9.9       9.4      0.0     18.1     25.0      0          0         0     0     0     0  exit 0 out 10 ef575db9 A
+S/warm-1q~B              6.5       6.0      0.0      6.8     28.0      0          0         0     0     0     0  exit 0 out 10 ef575db9 B
+                   B/A wall 0.653  cpu 0.374  rss 1.123  1st-req 0.000  reqs 0/0  same output
+S/warm-threshold        10.3       9.9      0.0     17.9     25.2      0          0         0     0     0     0  exit 0 out 10 ef575db9 A
+S/warm-threshold~B       6.4       6.0      0.0      6.7     28.2      0          0         0     0     0     0  exit 0 out 10 ef575db9 B
+                   B/A wall 0.623  cpu 0.375  rss 1.118  1st-req 0.000  reqs 0/0  same output
+S/refine               397.6     392.4     17.3     77.9     30.6     58     317147     21393    58    58     0  exit 0 out 10 82f449fd A
+S/refine~B             392.2     389.0     27.2     51.2     38.4     58     320395     21393    58    58     0  exit 0 out 10 82f449fd B
+                   B/A wall 0.987  cpu 0.657  rss 1.254  1st-req 1.574  reqs 58/58  same output
+S/prepass              796.8     791.7     31.3    178.5     46.4     66     683102     27528    54    47     0  exit 0 out 10 d4da86e7 A
+S/prepass~B            785.8     781.3     14.0    177.9     48.9     66     686798     27528    54    54     0  exit 0 out 10 d4da86e7 B
+                   B/A wall 0.986  cpu 0.997  rss 1.054  1st-req 0.447  reqs 66/66  same output
+M/cold-1q             2828.0    2815.2    111.3   1085.3    140.2    793    8061434    414537   128   128     0  exit 0 out 10 92efcd42 A
+M/cold-1q~B           2217.2    2211.0     16.6    836.3    111.9    793    8105842    414537   256   256     0  exit 0 out 10 92efcd42 B
+                   B/A wall 0.784  cpu 0.771  rss 0.799  1st-req 0.149  reqs 793/793  same output
+M/cold-3q             2971.7    2963.7    114.1   1150.3    140.0    793    9224410    949824   128   128     0  exit 0 out 35 397f96e9 A
+M/cold-3q~B           2335.8    2331.2     14.8    893.8    114.6    793    9268818    949824   256   256     0  exit 0 out 35 397f96e9 B
+                   B/A wall 0.786  cpu 0.777  rss 0.819  1st-req 0.130  reqs 793/793  same output
+M/newq                2194.5    2187.0     26.4    613.1     64.0    793    8023382    414530   128   128     0  exit 0 out 10 96d61093 A
+M/newq~B              1175.5    1171.1     16.0    383.4     78.7    793    8067790    414530   256   256     0  exit 0 out 10 96d61093 B
+                   B/A wall 0.536  cpu 0.625  rss 1.230  1st-req 0.606  reqs 793/793  same output
+M/warm-1q               21.7      21.2      0.0     52.9     42.3      0          0         0     0     0     0  exit 0 out 10 4924d412 A
+M/warm-1q~B             10.9      10.3      0.0     12.7     41.0      0          0         0     0     0     0  exit 0 out 10 4924d412 B
+                   B/A wall 0.502  cpu 0.241  rss 0.969  1st-req 0.000  reqs 0/0  same output
+M/warm-threshold        21.3      20.4      0.0     54.3     41.5      0          0         0     0     0     0  exit 0 out 10 1d4e8424 A
+M/warm-threshold~B      10.0       9.8      0.0     11.8     41.2      0          0         0     0     0     0  exit 0 out 10 4924d412 B
+                   B/A wall 0.472  cpu 0.217  rss 0.993  1st-req 0.000  reqs 0/0  OUTPUT DIFFERS
+M/refine               609.7     601.3     26.2    165.5     50.4    165     345355     41765   128   128     0  exit 0 out 10 VARIES!! A
+M/refine~B             375.6     370.7     38.8     84.0     50.0    160     350214     40817   160   160     0  exit 0 out 10 041b2a10 B
+                   B/A wall 0.616  cpu 0.508  rss 0.993  1st-req 1.481  reqs 160/165  OUTPUT DIFFERS
+M/prepass             1460.1    1450.6    117.1    782.5    139.1    322    2050256    106185   116   116     0  exit 0 out 10 1450c21d A
+M/prepass~B           1325.4    1319.2     20.8    632.2    106.9    322    2068288    106185   115   114     0  exit 0 out 10 1450c21d B
+                   B/A wall 0.908  cpu 0.808  rss 0.768  1st-req 0.177  reqs 322/322  same output
+L/cold-1q             4717.2    4706.7     81.9   1866.1    276.6   1539   20329306    944582   128   128     0  exit 0 out 10 0acbad7b A
+L/cold-1q~B           3534.5    3529.9     16.4   1383.4    116.9   1539   20415490    944582   256   256     0  exit 0 out 10 0acbad7b B
+                   B/A wall 0.749  cpu 0.741  rss 0.423  1st-req 0.200  reqs 1539/1539  same output
+L/cold-3q             4907.5    4892.5     89.0   2136.1    279.9   1539   23206299   2269759   128   128     0  exit 0 out 35 c8c6e0d7 A
+L/cold-3q~B           3810.8    3806.2     15.9   1526.9    133.8   1539   23292483   2269759   256   256     0  exit 0 out 35 c8c6e0d7 B
+                   B/A wall 0.777  cpu 0.715  rss 0.478  1st-req 0.178  reqs 1539/1539  same output
+L/newq                3847.3    3839.9     39.7   1126.9     95.1   1539   20235314    944568   128   128     0  exit 0 out 10 c96a21fa A
+L/newq~B              2328.7    2324.3     15.8    713.6    116.5   1539   20321498    944568   320   256     0  exit 0 out 10 c96a21fa B
+                   B/A wall 0.605  cpu 0.633  rss 1.225  1st-req 0.399  reqs 1539/1539  same output
+L/warm-1q               33.9      32.9      0.0    101.5     68.6      0          0         0     0     0     0  exit 0 out 10 0acbad7b A
+L/warm-1q~B             10.9      10.7      0.0     16.0     48.5      0          0         0     0     0     0  exit 0 out 10 0acbad7b B
+                   B/A wall 0.321  cpu 0.157  rss 0.707  1st-req 0.000  reqs 0/0  same output
+L/warm-threshold        35.1      34.3      0.0     97.7     67.8      0          0         0     0     0     0  exit 0 out 10 0acbad7b A
+L/warm-threshold~B      10.7      10.5      0.0     15.8     48.6      0          0         0     0     0     0  exit 0 out 10 0acbad7b B
+                   B/A wall 0.303  cpu 0.161  rss 0.718  1st-req 0.000  reqs 0/0  same output
+L/refine               612.4     605.3     38.8    226.6     77.9    162     345752     41206   128   128     0  exit 0 out 10 5f786a58 A
+L/refine~B             419.9     414.2     49.9    157.8     69.0    162     354824     41206   162   162     0  exit 0 out 10 5f786a58 B
+                   B/A wall 0.686  cpu 0.696  rss 0.886  1st-req 1.284  reqs 162/162  same output
+L/prepass             2135.9    2124.1     87.3   1229.6    264.0    577    4245360    184913   128   128     0  exit 0 out 10 b7509b7f A
+L/prepass~B           1772.4    1762.9     18.5    982.2    114.4    577    4277672    184913   213   211     0  exit 0 out 10 b7509b7f B
+                   B/A wall 0.830  cpu 0.799  rss 0.434  1st-req 0.212  reqs 577/577  same output

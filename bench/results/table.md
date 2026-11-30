@@ -1,0 +1,23 @@
+| Scenario | Go wall | TS wall | wall | Go RSS | TS RSS | RSS | output |
+|---|---:|---:|---:|---:|---:|---:|---|
+| S/cold-1q | 1174 ms | 1132 ms | 0.96× | 47.4 MB | 49.1 MB | 1.03× | same |
+| S/cold-3q | 1257 ms | 1251 ms | 0.99× | 47.3 MB | 50.6 MB | 1.07× | same |
+| S/newq | 765 ms | 728 ms | 0.95× | 33.8 MB | 44.0 MB | 1.30× | same |
+| S/warm-1q | 9.9 ms | 6.5 ms | 0.65× | 25.0 MB | 28.0 MB | 1.12× | same |
+| S/warm-threshold | 10.3 ms | 6.4 ms | 0.62× | 25.2 MB | 28.2 MB | 1.12× | same |
+| S/refine | 398 ms | 392 ms | 0.99× | 30.6 MB | 38.4 MB | 1.25× | same |
+| S/prepass | 797 ms | 786 ms | 0.99× | 46.4 MB | 48.9 MB | 1.05× | same |
+| M/cold-1q | 2828 ms | 2217 ms | 0.78× | 140.2 MB | 111.9 MB | 0.80× | same |
+| M/cold-3q | 2972 ms | 2336 ms | 0.79× | 140.0 MB | 114.6 MB | 0.82× | same |
+| M/newq | 2195 ms | 1175 ms | 0.54× | 64.0 MB | 78.7 MB | 1.23× | same |
+| M/warm-1q | 21.7 ms | 10.9 ms | 0.50× | 42.3 MB | 41.0 MB | 0.97× | same |
+| M/warm-threshold | 21.3 ms | 10.0 ms | 0.47× | 41.5 MB | 41.2 MB | 0.99× | differs¹ |
+| M/refine | 610 ms | 376 ms | 0.62× | 50.4 MB | 50.0 MB | 0.99× | differs¹ |
+| M/prepass | 1460 ms | 1325 ms | 0.91× | 139.1 MB | 106.9 MB | 0.77× | same |
+| L/cold-1q | 4717 ms | 3534 ms | 0.75× | 276.6 MB | 116.9 MB | 0.42× | same |
+| L/cold-3q | 4907 ms | 3811 ms | 0.78× | 279.9 MB | 133.8 MB | 0.48× | same |
+| L/newq | 3847 ms | 2329 ms | 0.61× | 95.1 MB | 116.5 MB | 1.23× | same |
+| L/warm-1q | 33.9 ms | 10.9 ms | 0.32× | 68.6 MB | 48.5 MB | 0.71× | same |
+| L/warm-threshold | 35.1 ms | 10.7 ms | 0.30× | 67.8 MB | 48.6 MB | 0.72× | same |
+| L/refine | 612 ms | 420 ms | 0.69× | 77.9 MB | 69.0 MB | 0.89× | same |
+| L/prepass | 2136 ms | 1772 ms | 0.83× | 264.0 MB | 114.4 MB | 0.43× | same |

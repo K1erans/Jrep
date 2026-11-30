@@ -1,5 +1,7 @@
 # Spec: jrep, behaviour search for coding agents
 
+> Written for the Go implementation, which was replaced by the TypeScript one in this repo; the last Go commit is 803dd76. Where this disagrees with the code (the language, and the SQLite cache, now plain files), the code and README.md are current.
+
 Synthesised from the jrep handoff (2026-10-08). The handoff defers detail to the plan, and the handoff's "user decisions not to reopen" are binding. Triage label: `ready-for-agent`.
 
 ## Problem Statement

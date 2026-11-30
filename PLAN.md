@@ -1,5 +1,7 @@
 # jrep — plan
 
+> Written for the Go implementation, which was replaced by the TypeScript one in this repo; the last Go commit is 803dd76. Where this disagrees with the code (the language, and the SQLite cache, now plain files), the code and README.md are current.
+
 A command-line tool that searches code by what it *does*, using TypeSafe's Jev model.
 It is built for coding agents and is meant to replace grep for them.
 
