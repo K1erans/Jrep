@@ -1,0 +1,20 @@
+{
+  "name": "jrep",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Search code by what it does, with TypeSafe's Jev model: TSASM over bun:ffi, Bun workers",
+  "exports": { ".": "./src/index.ts" },
+  "bin": { "jrep": "./src/cli.ts" },
+  "scripts": {
+    "build:tsasm": "scripts/build-tsasm.sh",
+    "postinstall": "test -f native/libtsasm.so || scripts/build-tsasm.sh",
+    "build": "bun build --compile --minify --bytecode --format=esm --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/cli.ts src/worker.ts --outfile dist/jrep && cp native/libtsasm.so dist/",
+    "bench:corpora": "bench/make-corpora.sh",
+    "bench:parse": "bun bench/parse.ts",
+    "bench:flags": "bench/flags.sh",
+    "typecheck": "tsc",
+    "test": "bun test"
+  },
+  "devDependencies": { "@types/bun": "^1.3.4", "typescript": "^7.0.2" }
+}

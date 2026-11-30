@@ -1,5 +1,3 @@
-/jrep
-/dist/
-/go.work
-/go.work.sum
-/verification/**/.tools/
+node_modules/
+native/
+dist/

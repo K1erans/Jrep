@@ -1,163 +1,247 @@
-# jrep
+# Jrep
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/K1erans/Jrep.svg)](https://pkg.go.dev/github.com/K1erans/Jrep)
-
-**`grep` for what code *does*** — a Go library and CLI built on TypeSafe's Jev model.
-
-Ask in plain words and get back the functions that do it, ranked by probability. Scope searches with include/exclude globs and `--diff`.
-
-jrep comes in two parts:
-
-- **The `jrep` command** searches a repository from your terminal or a coding agent ([Ad-hoc Search](#ad-hoc-search)).
-- **The Go library** (`github.com/K1erans/Jrep`) is the engine behind the command. Import it to build your own tools on behavior search ([Go Library Usage](#go-library-usage)).
+Search code by what it does, with TypeSafe's Jev model. Jrep splits source files into chunks with tree-sitter, asks Jev whether each chunk does what you described, and prints the matching line ranges, best first. It keeps chunk layouts and answers on disk, so repeat searches make no API calls.
 
 ```sh
-$ jrep "retries failed payments" src/
-0.94  src/billing/retry.ts:12-80        retryFailedPayment(invoice, attempt)
-0.81  src/jobs/payment-worker.ts:40-95  handlePaymentFailure(job)
+jrep "retries a failed request with backoff" src/
 ```
 
-`jrep` matches on behavior rather than identifier names, so an agent or developer does not need to guess whether the codebase calls a concept `retryFailedPayment`, `backoffCharge`, or `requeueInvoice`. Use `rg` for exact strings and symbol names; use `jrep` to find where a behavior lives.
+Jrep is written in TypeScript and runs on [Bun](https://bun.sh). It was first written in Go; the TypeScript version replaced it and keeps its flags and output. Against the Go version built with `-tags jrep_tsasm` and run with `JREP_PARSER='*=tsasm'`, its stdout, stderr, exit codes and Jev request bodies match byte for byte on the benchmark corpora. The last Go commit is `803dd76`. Why the port was made is in [Scruple's ADR-0055](https://github.com/K1erans/Scruple/blob/main/docs/adr/0055-jrep-engine-ported-with-tsasm.md).
 
-## Why jrep
+## Differences from Go Jrep
 
-- **Syntax-aware chunking across 206 languages, with a `go/parser` fast path.** Splits files into function, method, and class chunks (~10 to 300 lines) with pure-Go tree-sitter (`gotreesitter`, 206 embedded grammars), plus optional C tree-sitter (`-tags jrep_cgo`) and `tsasm` (`-tags jrep_tsasm`) backends. Go files use a `go/parser` fast path (**233 MB/s** on Apple M3).
-- **Aggressive noise filtering before the network.** Follows `.gitignore` and automatically skips binaries, lockfiles, installed dependencies (`node_modules`, `vendor`), translation catalogs, docs, files over 1 MB, and test files (unless your question asks about tests or you pass `--tests`). Nothing is skipped silently: `stderr` reports every skipped count before any chunk is sent to Jev.
-- **Include/exclude globs, `--diff`, and `--strip-comments`.** `--include` / `--exclude` limit which repo-relative paths are searched. `--diff` / `--diff-base` scopes scans down to only changed functions, and `--strip-comments` strips comments via AST before sending code to Jev.
-- **Multi-chunk and multi-question packing (`-q`).** Packs up to 24 KB of chunks from a file into one Jev call and asks every `-q` question in that same request, cutting scan tokens by about a third.
-- **Cheap retry narrowing (`--refine`).** Re-asks a reworded question on only the 300 chunks that scored highest on an earlier cached question (**~9% cost**).
-- **Line-number-free SQLite cache shared across git worktrees.** Cache keys hash `(model, normalized question, repo-relative path, chunk code)` without line numbers, so editing the top of a file only re-asks the modified function. Reads 20,000 cached answers in **4.8 ms** and finishes a warm repository search in **17.7 ms**.
-- **Adaptive rate limiting & persistent connections.** Probes your account's rate limit automatically (remembered in `ratelimits.json`) and uses a small background relay helper (`jrep --internal-relay`) to skip TCP/TLS handshakes between CLI invocations.
-- **Exhaustively verified.** `search/exhaustive_test.go` verifies **1.68 million search permutations** in ~9 seconds, and the concurrent/stateful subsystems are formally modeled in TLA+ (`verification/check.sh`).
+- **Other languages:** TSASM parses Go, C, Java, and JSON. Languages outside that set split with Jrep's plain indentation splitter instead of gotreesitter. `web-tree-sitter` for those languages is still to do.
+- **Comment stripping (`--strip-comments`):** `.go` files are stripped by a scanner following `go/scanner` rules. C, Java, and JSON strip bytes covered by TSASM comment nodes. Other languages are left unchanged.
+- **Cache files:** the port stores its cache in `<cacheDir>/<sha256(repo)>.ts/` as flat files rather than SQLite, separate from Go Jrep's cache. Switching binaries re-asks once per repo.
+- **Concurrency:** up to 256 Jev calls run in flight (`DEFAULT_WORKERS` in `src/engine.ts`), compared with 128 in Go Jrep. The adaptive rate limiter (`src/limit.ts`) is unchanged.
+- **Ignored env vars:** `JREP_PARSER` and `JREP_NO_DAEMON` are accepted for CLI parity and do nothing. There is one parser path and no background relay daemon.
 
-## Install
+## Building
+
+Requires [Bun](https://bun.sh), a C compiler (`cc`), and on Linux x86-64 an assembler (`as`). `bun install` builds `native/libtsasm.so` when it is missing; it needs `git` to fetch TSASM.
 
 ```sh
-export TYPESAFE_API_KEY=...   # fish: set -Ux TYPESAFE_API_KEY ...
-make install                  # embeds 33 common language grammars (~20 MB binary)
+bun install
+bun run build:tsasm     # builds native/libtsasm.so
+bun run build           # compiles dist/jrep and copies dist/libtsasm.so
 ```
 
-To embed all 206 tree-sitter grammars (~33 MB binary), run `go install ./cmd/jrep` instead.
+### Building `libtsasm.so`
 
-To use `jrep` as a Go library:
+`bun run build:tsasm` runs `scripts/build-tsasm.sh`. It clones [TSASM](https://github.com/K1erans/tsasm) at the revision the Go version pinned (`TSASM_REV`, default `68e2f3d8ce99`), so both versions run identical parser code, and builds a shared library:
+
+- On Linux x86-64, it assembles `z*_linux_amd64.s` with `as`.
+- On other platforms, it compiles `z*_c.c` with `cc -O2 -fPIC`.
+- Both link with `cc -shared -Wl,-z,noexecstack` to `native/libtsasm.so` (or the path given as `$1`).
+
+To build from a local TSASM checkout:
 
 ```sh
-go get github.com/K1erans/Jrep
+TSASM_DIR=~/dev/personal/tsasm bun run build:tsasm
 ```
 
-## Ad-hoc Search
+At runtime, `src/tsasm.ts` searches for `libtsasm.so` in order:
+
+1. `$JREP_TSASM_LIB`
+2. `<dir-of-executable>/libtsasm.so` (beside `dist/jrep`)
+3. `native/libtsasm.so`
+
+### Compiling `jrep`
+
+`bun run build` runs:
 
 ```sh
-jrep "sends the password reset email" src/auth        # scope to the likeliest folder first
-jrep "validates webhook signatures" -q "parses webhook payloads" src/
-jrep --refine "validates webhook signatures" "checks the HMAC header" src/
-jrep -s "exports invoices as CSV" .                   # local keyword pre-pass before calling Jev
-jrep "calls payment API" --include "src/**" --exclude "src/billing/**"
-jrep "builds raw SQL" --diff-base main --strip-comments
-jrep --json "retries failed payments" src/
+bun build --compile --minify --bytecode --format=esm \
+  --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
+  src/cli.ts src/worker.ts --outfile dist/jrep \
+  && cp native/libtsasm.so dist/
 ```
 
-| Flag | Purpose |
-|---|---|
-| `-q "question"` | Ask an additional question in the same scan at almost no extra cost (repeatable) |
-| `--include 'src/**'` | Only search repo-relative paths matching glob (repeatable, supports `**`) |
-| `--exclude 'vendor/**'` | Skip repo-relative paths matching glob (repeatable, supports `**`) |
-| `--diff` | Search only chunks touched by uncommitted git changes (HEAD vs working tree + untracked) |
-| `--diff-base main` | Search only chunks changed since `<ref>` (merge-base vs working tree + untracked, or explicit `a..b` range) |
-| `--strip-comments` | Strip source comments via AST before sending chunks to Jev (keeps original line numbers) |
-| `--refine "earlier"` | Re-run a reworded question on only the 300 chunks that best matched `"earlier"` (~9% cost) |
-| `-s`, `--keywords 'a\|b'` | Pre-filter chunks locally by the question's non-stopword terms, or by a custom regex |
-| `--threshold 0.6` | Minimum probability in `[0, 1]` to count as a match (default `0.6`) |
-| `--top 10` | Maximum matches returned per question (default `10`, `0` = no limit) |
-| `--tests`, `--docs`, `--no-ignore` | Include test files, documentation, or gitignored files |
-| `--max-filesize 1M` | Skip larger files and list them on `stderr` (default `1M`, `0` = no limit) |
-| `--model jev-1.13.0` | Override the pinned Jev model version |
-| `--json` | Emit one newline-delimited JSON object per match |
-| `--no-cache`, `--clear-cache` | Ignore cached answers on read, or delete this repository's SQLite cache and exit |
+`src/worker.ts` is bundled alongside `src/cli.ts` so `--refine` can spawn Bun workers from the compiled binary.
 
-**Exit codes (search):** `0` when at least one chunk matches, `1` when nothing reaches `--threshold` (prints the highest-scoring candidate), and `2` on error.
+## Usage
 
-> [!NOTE]
-> Every uncached chunk searched is sent to TypeSafe, and cost scales with the amount of code scanned (~0.7 cents and ~1 second per 400 chunks). Scope searches to the deepest likely folder or use `--diff` / `--diff-base`; `stderr` prints `jrep: asking Jev about N chunks` whenever uncached chunks are sent.
-
-## Go Library Usage
-
-All engine packages are public under `github.com/K1erans/Jrep`:
-
-```go
-package main
-
-import (
-	"context"
-	"fmt"
-	"log"
-	"os"
-
-	jrep "github.com/K1erans/Jrep"
-	"github.com/K1erans/Jrep/jev"
-)
-
-func main() {
-	engine := jrep.New(os.Getenv("TYPESAFE_API_KEY"), jev.HTTPOptions{})
-	rep, err := engine.Search(context.Background(), jrep.Query{
-		Questions:     []string{"retries failed payments", "sends the receipt email"},
-		Paths:         []string{"src/billing"},
-		Exclude:       []string{"**/*_mock.go"},
-		StripComments: true,
-		Threshold:     0.6,
-		Top:           10,
-	})
-	if err != nil {
-		log.Fatal(err)
-	}
-	for _, r := range rep.Results {
-		fmt.Println("#", r.Question)
-		for _, m := range r.Matches {
-			fmt.Printf("%.2f  %s:%d-%d  %s\n", m.Probability, m.Path, m.Start, m.End, m.Signature)
-		}
-	}
-}
+```sh
+dist/jrep "retries a failed request with backoff" src/
 ```
 
-### Packages
+You can also run the source CLI directly (`bun src/cli.ts ...`) or import the engine from `src/index.ts` (`search`, `HTTPClient`, `split`, `stripComments`, `Parser`, `Store`, `list`, `diff`).
 
-| Package | Responsibility |
-|---|---|
-| [`jrep`](jrep.go) | Top-level `Engine`, `Query`, `Report`, `DiskCache`, `ClearCache` |
-| [`walk`](walk) | Repository discovery, `.gitignore`, doublestar globs, git diff hunk scoping, and file classification |
-| [`chunk`](chunk) | Syntax-aware function chunking (`go/parser` + `parse`) and AST comment stripping |
-| [`parse`](parse) | Syntax trees behind one interface: `gotreesitter` by default, C tree-sitter (`-tags jrep_cgo`), `tsasm` (`-tags jrep_tsasm`) |
-| [`prefilter`](prefilter) | Local keyword extraction and regex pre-filtering |
-| [`jev`](jev) | Jev HTTP client with adaptive rate limiting, retries, and connection relay; [`jevtest`](jev/jevtest) fakes it offline |
-| [`cache`](cache) | Direct-driver SQLite and in-memory caches for Jev answers and file chunk layouts |
-| [`search`](search) | Concurrent layout loading, request packing, cache lookup, Jev dispatch, and ranking |
-| [`cmd/jrep`](cmd/jrep) | CLI (`jrep` and `--internal-relay`) |
+Usage syntax: `jrep [flags] "question" [path...]` (default path: `.`). Both `-flag` and `--flag`, `--flag=value`, and `--` (end of flags) are accepted.
 
-## Parser Backends
+Exit codes: `0` match (or `-h`/`--clear-cache`), `1` no match above threshold, `2` error.
 
-Files are parsed with [gotreesitter](https://github.com/odvcencio/gotreesitter) in pure Go by default. With cgo enabled, two faster optional backends are available:
+### Flags
 
-- **`-tags jrep_cgo`**: C tree-sitter runtime with official grammars for JavaScript, TypeScript, TSX, Go, Python, Rust, C, C++, Java, Ruby, JSON, and HTML.
-- **`-tags jrep_tsasm`**: [tsasm](https://github.com/K1erans/tsasm) runtime for Go, C, Java, and JSON.
+| Flag | Default | Description |
+|---|---|---|
+| `-q "question"` | — | Extra question (repeatable); answered in the same Jev calls. |
+| `-s` | off | Run a keyword pre-pass before sending chunks to Jev. |
+| `--keywords 'a\|b\|c'` | from question | Case-insensitive Unicode regex for `-s`. Requires `-s`. |
+| `--refine "earlier"` | — | Search only the top 300 chunks that best matched an earlier cached question. Incompatible with `--no-cache`. |
+| `--include 'src/**'` | — | Only search repo-relative paths matching glob (repeatable). |
+| `--exclude 'vendor/**'` | — | Skip repo-relative paths matching glob (repeatable). |
+| `--diff` | off | Only search chunks overlapping uncommitted git changes. |
+| `--diff-base ref` | — | Only search chunks changed since `ref` or git range `a..b` (implies `--diff`). |
+| `--strip-comments` | off | Strip comments before hashing and sending chunks to Jev. |
+| `--threshold 0.6` | `0.6` | Minimum probability (`0` to `1`) to count as a match. |
+| `--top 10` | `10` | Maximum matches per question (`0` = no limit). |
+| `--json` | off | Print one JSON object per match on stdout; no-match notices go to stderr. |
+| `--no-ignore` | off | Also search gitignored files. |
+| `--tests` | auto | Also search test files and testdata. Auto-enabled when the question asks about tests (e.g. `"the test that covers retries"`). |
+| `--docs` | off | Also search documentation files (Markdown, reStructuredText, AsciiDoc). |
+| `--max-filesize 1M` | `1M` | Skip larger files and list them on stderr (`K`, `M`, `G`, optional `B`; `0` = no limit). |
+| `--model jev-1.13.0` | `jev-1.13.0` | Jev model version. |
+| `--no-cache` | off | Do not read cached layouts, answers, or remembered results. |
+| `--clear-cache` | off | Delete this repo's cache directory and exit. |
+| `-h`, `--help` | — | Print usage and exit. |
 
-Route languages with `$JREP_PARSER` or `chunk.Options.Parsers`, e.g. `JREP_PARSER='typescript=c,tsx=c'` or `JREP_PARSER='*=tsasm'`. Compare backends with `go run -tags jrep_cgo ./internal/parsebench <paths>`.
+### Environment variables
 
-## Background Helper
+| Variable | Default | Description |
+|---|---|---|
+| `TYPESAFE_API_KEY` | — | API key. Only required when at least one chunk is uncached. |
+| `TYPESAFE_BASE_URL` | `https://api.typesafe.ai` | TypeSafe API base URL. |
+| `JREP_MAX_RPS` | adaptive (`320`–`3200`) | Fixed requests/second ceiling. Disables saved rate limits when set. |
+| `JREP_MAX_TPS` | adaptive (`400000`–`4000000`) | Fixed tokens/second ceiling. Disables saved rate limits when set. |
+| `JREP_CACHE_DIR` | `$XDG_CACHE_HOME/jrep` or `~/.cache/jrep` (`~/Library/Caches/jrep` on macOS) | Cache root directory. |
+| `JREP_TSASM_LIB` | beside binary, then `native/libtsasm.so` | Explicit path to `libtsasm.so`. |
+| `JREP_TRACE` | unset | If non-empty, prints timing and RSS checkpoints to stderr (`src/trace.ts`). |
+| `JREP_PARSER`, `JREP_NO_DAEMON` | — | Accepted for CLI parity; ignored. |
 
-A CLI search that calls Jev starts a small helper process, `jrep --internal-relay <socket>`, and leaves it running for 10 idle minutes to keep the HTTPS connection to TypeSafe open across runs (skipping TCP/TLS handshakes). It never stores the API key, listens on a private unix socket (`$XDG_RUNTIME_DIR/jrep/` or the user cache folder), and fails open to direct connections. Set `JREP_NO_DAEMON=1` to disable it.
+## How parsing and execution work
 
-## Performance and Verification
+- **TSASM via `bun:ffi` (`src/tsasm.ts`):** [TSASM](https://github.com/K1erans/tsasm) is a tree-sitter runtime written in x86-64 assembly. `libtsasm.so` is loaded lazily via `dlopen` only when a file needs parsing or comment stripping. It provides Go, C, Java, and JSON grammars.
+- **Language detection (`src/detect.ts`):** file names and extensions are mapped using gotreesitter's tables, dumped into `src/languages.json`, so both ports pick the same language name.
+- **Retain sizes:** `tsasm_parser_set_retain` caps how much scratch memory TSASM keeps between parses. Main-thread search loaders (`src/load.ts` with an `Arena`) and the `--strip-comments` parser (`src/engine.ts`) retain **1 MB** to keep RSS low. Worker threads (`src/worker.ts`) and standalone `new Parser()` calls default to **32 MB** for speed.
+- **Chunking (`src/chunk.ts`):** defaults are `minLines: 10`, `maxLines: 300`, and `maxBytes: 48 KB`. TSASM trees are split at definition and declaration boundaries with leading comments attached, oversized pieces broken up, and short or skip-only pieces merged. Languages without a TSASM grammar (or when `libtsasm.so` is missing) fall back to Jrep's plain indentation splitter.
+- **Streaming and memory (`src/engine.ts`, `src/fsx.ts`):** normal searches load files in order on one thread and send each file's uncached chunks immediately, packed per file up to 24 KB (`packBytes`), with up to 256 calls in flight. Queued file bytes are dropped once calls finish (or while more than 256 calls are queued) and re-read on demand if needed. `--refine` loads all files first, fanning out to Bun workers (`src/worker.ts`) when enough files miss the stat cache. On Linux x86-64, `src/fsx.ts` calls `libc.so.6` via `bun:ffi` (falling back to `node:fs` elsewhere); `libc`, TSASM, and `node:fs` all load lazily. `src/cli.ts` starts JavaScriptCore with `setJITPolicy(100)` and `src/walk.ts` lowers it for large repos (`16` at 300+ files, `2` at 1,000+ files).
 
-| Operation | Measurement | Details |
-|---|---:|---|
-| Warm end-to-end search (225 files, 3 questions, SQLite) | **17.7 ms** | Overlapping cache open, layout cache hit, and batched answer lookup |
-| SQLite answer lookup (20,000 cached keys) | **4.8 ms** | Direct `modernc.org/sqlite/lib` driver with `GetInto` |
-| Go AST chunk splitting (5,000 functions) | **233 MB/s** | `go/parser` fast path |
-| Reworded retry narrowing (`--refine`) | **~9% cost** | Re-asks only top 300 chunks from an earlier cached question |
-| Exhaustive answer-bookkeeping verification | **1.68M searches / 9 s** | `search/exhaustive_test.go` |
+## How the cache works
 
-TLA+ models under [`verification/`](verification) verify the adaptive rate limiter (`rate-limit`), connection sharing and relay (`conn-gate`), SQLite cache (`cache-store`), and concurrent search pipeline (`search-pipeline`). Run `verification/check.sh` (or `--mutants`) with Java installed.
+All cache files live under `$JREP_CACHE_DIR` (default `~/.cache/jrep` on Linux, `~/Library/Caches/jrep` on macOS, or `$XDG_CACHE_HOME/jrep`). Learned rate limits live in `<cacheDir>/ratelimits.json` (shared format with Go Jrep, expired after 30 days). Per-repo data lives in `<cacheDir>/<sha256(repoRoot)>.ts/` as plain files, not SQLite:
 
-## Agent Skill
+1. **Layouts and file records (`layouts.log`, `src/store.ts`, `src/layout.ts`, `src/load.ts`):**
+   - An append-only log storing encoded chunk layouts (keyed by 96-bit SHA-256 of chunker version, options, file basename, size, and bytes) and file records mapping `(absPath, size, mtime)` to a layout key. Chunk signatures decode lazily on demand.
+   - **Stat-trusted layouts and the 2 s racy rule:** if a file's size and `lastModified` match its record in `layouts.log`, its layout is reused without reading the file, as git trusts its index. A file record is only written when `Date.now() - mtime > 2000` (`settled()` in `src/load.ts`), so a file modified within 2 s of being recorded is always read and hashed on the next search.
+   - **Compaction and expiry:** records older than 7 days are re-appended when used. When `layouts.log` grows past 4 MB and less than half its bytes are live, `flush()` atomically rewrites it, dropping records unused for more than 30 days.
 
-[`skills/jrep/SKILL.md`](skills/jrep/SKILL.md) teaches coding agents how to scope searches, batch questions with `-q`, and use `--diff` and `--exclude`. Run `make install-skill` to copy it to `~/.claude/skills/jrep/`.
+2. **Answers (`answers/<questionKey>.bin`, `src/store.ts`):**
+   - One binary file per `(model, normalized instruction)` question (48-bit SHA-256 prefix).
+   - Each record is 32 bytes: `(c1, c2, noul, day)`, where `(c1, c2)` is the 96-bit chunk key `sha256(chunkCode) XOR wyhash(relPath)`.
+   - Files are mapped with `Bun.mmap` (fallback `Bun.file().bytes()`). Lookups binary-search the sorted prefix in place, then check the unsorted appended tail; the first answer saved wins on duplicate keys.
+   - New answers append under `flock` (on Linux x86-64). When the tail plus new writes exceeds `max(512, sortedSize / 8)`, the file is merged, deduplicated, pruned of records unused for more than 30 days, and atomically replaced under `flock`. Used records older than 7 days are re-appended to refresh their day stamp.
+
+3. **Remembered results (`memo/<hash>.json`, `src/memo.ts`):**
+   - A search that finishes with zero Jev calls (`tasksTotal === 0`) and zero unreadable files saves its `Report` keyed by `[cwd, query]`, along with a fingerprint of every listed file's path, size, and `lastModified`.
+   - A repeat search over unchanged files returns that report immediately without opening `layouts.log`, answer files, TSASM, or any source file.
+   - Kept for at most **7 days**.
+
+### What bypasses the cache
+
+- **Remembered results (`memo`) are skipped by:** `--no-cache`, `--diff` / `--diff-base`, `--refine`, any listed file missing or modified within the last 2 s, any changed file list/size/mtime, or a memo older than 7 days.
+- **`--no-cache`** skips reading stat-trusted layouts, content-keyed layouts, cached answers, and remembered results, and does not save a remembered result.
+- **`-s` and `--strip-comments`** still use cached layouts and answers, but force reading source bytes (bypassing the zero-read stat fast path). `--strip-comments` hashes the stripped chunk bytes for answer keys.
+- **Uncached chunks** on a stat-trusted file trigger an on-demand read (`ensureSource` in `src/engine.ts`), which verifies size and content hash before calling Jev.
+- **`--clear-cache`** deletes `<cacheDir>/<sha256(repoRoot)>.ts/` (leaving `ratelimits.json` alone).
+
+## Agent skill
+
+`skills/jrep/SKILL.md` teaches a coding agent to search with Jrep, scoped to the right folders. For Claude Code:
+
+```sh
+mkdir -p ~/.claude/skills/jrep && cp skills/jrep/SKILL.md ~/.claude/skills/jrep/
+```
+
+## Tests
+
+```sh
+bun test                # unit & golden tests (test/port.test.ts)
+bun run typecheck       # tsc
+```
+
+`test/port.test.ts` pins `split` against Go's `chunk.Split` (`test/golden-tsasm.txt` across four option sets and five fixtures in `test/testdata/`), and tests the plain fallback splitter, language detection, request encoders, layout round-trips, Go-compatible `%.2f` rounding, the rate limiter, the flat-file store, path classification and globs, comment stripping, pre-pass keywords, and remembered results. Tests that need `libtsasm.so` skip when it is not built.
+
+To build the Go version for comparison:
+
+```sh
+git worktree add /tmp/jrep-go 803dd76
+(cd /tmp/jrep-go && go build -tags jrep_tsasm -o jrep ./cmd/jrep)
+```
+
+To verify end-to-end CLI parity against Go Jrep across 17 flag combinations (cold and warm from fresh caches):
+
+```sh
+(cd bench/harness && go build -o /tmp/bench .)
+/tmp/bench -serve 127.0.0.1:8765 &
+bench/flags.sh /tmp/jrep-go/jrep dist/jrep ~/Storage/jrep-bench/corpora/S
+```
+
+## Benchmarks
+
+Measured against Go Jrep built with `-tags jrep_tsasm` and run with `JREP_PARSER='*=tsasm'`, on an Intel i9-13905H (16 threads) under WSL2.
+
+`bench/harness` is Go Jrep's `bench/` with `-env` and `-compare` added. It alternates the two binaries against the same fake Jev (`250 ms` plus `4 ms/KB` per call, no server rate limit), `5` runs per scenario, and reports median wall time and peak RSS. The corpora come from `bench/make-corpora.sh`, which slices Go's standard library to languages TSASM parses (`.go`, `.c`, `.h`, `.json`, excluding `*_test.go` and `*/testdata/*`):
+
+- **S:** `net/http` (74 files)
+- **M:** `net`, `crypto`, `encoding` (685 files)
+- **L:** `runtime`, `cmd/compile`, `go` (1,137 files, 23 MB; 16.6 MB under the 1 MB file-size limit)
+
+Raw output is in `bench/results/` (`compare.txt`, `compare.json`, `table.md`).
+
+### End-to-end comparison
+
+| Scenario | Go wall | TS wall | wall | Go RSS | TS RSS | RSS | output |
+|---|---:|---:|---:|---:|---:|---:|---|
+| S/cold-1q | 1174 ms | 1132 ms | 0.96× | 47.4 MB | 49.1 MB | 1.03× | same |
+| S/cold-3q | 1257 ms | 1251 ms | 0.99× | 47.3 MB | 50.6 MB | 1.07× | same |
+| S/newq | 765 ms | 728 ms | 0.95× | 33.8 MB | 44.0 MB | 1.30× | same |
+| S/warm-1q | 9.9 ms | 6.5 ms | 0.65× | 25.0 MB | 28.0 MB | 1.12× | same |
+| S/warm-threshold | 10.3 ms | 6.4 ms | 0.62× | 25.2 MB | 28.2 MB | 1.12× | same |
+| S/refine | 398 ms | 392 ms | 0.99× | 30.6 MB | 38.4 MB | 1.25× | same |
+| S/prepass | 797 ms | 786 ms | 0.99× | 46.4 MB | 48.9 MB | 1.05× | same |
+| M/cold-1q | 2828 ms | 2217 ms | 0.78× | 140.2 MB | 111.9 MB | 0.80× | same |
+| M/cold-3q | 2972 ms | 2336 ms | 0.79× | 140.0 MB | 114.6 MB | 0.82× | same |
+| M/newq | 2195 ms | 1175 ms | 0.54× | 64.0 MB | 78.7 MB | 1.23× | same |
+| M/warm-1q | 21.7 ms | 10.9 ms | 0.50× | 42.3 MB | 41.0 MB | 0.97× | same |
+| M/warm-threshold | 21.3 ms | 10.0 ms | 0.47× | 41.5 MB | 41.2 MB | 0.99× | differs¹ |
+| M/refine | 610 ms | 376 ms | 0.62× | 50.4 MB | 50.0 MB | 0.99× | differs¹ |
+| M/prepass | 1460 ms | 1325 ms | 0.91× | 139.1 MB | 106.9 MB | 0.77× | same |
+| L/cold-1q | 4717 ms | 3534 ms | 0.75× | 276.6 MB | 116.9 MB | 0.42× | same |
+| L/cold-3q | 4907 ms | 3811 ms | 0.78× | 279.9 MB | 133.8 MB | 0.48× | same |
+| L/newq | 3847 ms | 2329 ms | 0.61× | 95.1 MB | 116.5 MB | 1.23× | same |
+| L/warm-1q | 33.9 ms | 10.9 ms | 0.32× | 68.6 MB | 48.5 MB | 0.71× | same |
+| L/warm-threshold | 35.1 ms | 10.7 ms | 0.30× | 67.8 MB | 48.6 MB | 0.72× | same |
+| L/refine | 612 ms | 420 ms | 0.69× | 77.9 MB | 69.0 MB | 0.89× | same |
+| L/prepass | 2136 ms | 1772 ms | 0.83× | 264.0 MB | 114.4 MB | 0.43× | same |
+
+Startup (`-h`): `3.3 ms` and `20.3 MB`, against Jrep's `4.0 ms` and `15.3 MB`. Warm rows report the highest RSS of five runs, which is the first: a full search that saves its remembered result. Repeats answered from that result peak at `24.7`, `29.3`, and `33.8 MB` on S, M, and L.
+
+¹ `OUTPUT DIFFERS` in `bench/results/compare.txt` comes from Go Jrep's own nondeterminism on M (`VARIES!!` on `M/refine`). When a file holds two chunks with identical code, both are asked about, the fake Jev scores each by its field name in the request, and whichever answer is saved first wins. Four fresh cold-then-warm cycles of Jrep gave two different outputs, and the port's output was one of them each time.
+
+### Parsing throughput
+
+Measured over the 1,137 files of L (`16.6 MB` under the 1 MB limit):
+
+| | Go (Jrep, cgo) | TypeScript (`bun:ffi`) |
+|---|---:|---:|
+| TSASM parse alone, Go files, 1 thread | 71.3 MB/s | 71.2 MB/s |
+| Parse and split (`chunk.Split` / `split`), 1 thread | 58.2–58.9 MB/s | 59.5–60.0 MB/s |
+| Parse and split, 16 workers pulling from a shared counter | 260–377 MB/s | 316–357 MB/s |
+
+The chunks match Go's on all 40,576 chunks of the three corpora.
+
+### Caveats
+
+- **Bun's ~24 MB memory floor:** an empty compiled Bun program peaks at 24 MB, where Go Jrep's whole cached search of S takes 25 MB. Binding `libc.so.6` through `bun:ffi` adds about 4.5 MB the first time a search reads or writes a file. Peak RSS on S (74 files) is therefore `1.03×` to `1.30×` Jrep's.
+- **New-question memory regression (`M/newq`, `L/newq` at `1.23×` RSS):** each Jev call in flight costs Bun about 100 KB, against a few KB in Go's `net/http` (a hand-written HTTP/1.1 pool over `Bun.connect` measured no better than `fetch`). Allowing 256 calls in flight (vs Go Jrep's 128) cuts wall time on `M/newq` (`0.54×`) and `L/newq` (`0.61×`) at the cost of higher peak RSS (`1.23×` on both). Everywhere else on M and L, peak RSS is at or below Jrep's, down to `0.42×` on cold searches of L.
+- **Rate limiter unchanged:** `src/limit.ts` keeps Go Jrep's adaptive rate limiter unchanged. Against a rate-limited server, the limiter paces calls rather than the 256-call concurrency cap; the benchmark fake Jev ran without a server rate limit.
+
+### Rerunning benchmarks
+
+```sh
+bun run bench:corpora                                       # creates ~/Storage/jrep-bench/corpora/{S,M,L}
+(cd bench/harness && go build -o /tmp/bench .)
+/tmp/bench -jrep /tmp/jrep-go/jrep -compare dist/jrep -runs 5 -env JREP_PARSER='*=tsasm'
+bun run bench:parse ~/Storage/jrep-bench/corpora/L          # TypeScript parse + split throughput
+```
