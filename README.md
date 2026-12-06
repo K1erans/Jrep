@@ -138,7 +138,7 @@ func main() {
 Files are parsed with [gotreesitter](https://github.com/odvcencio/gotreesitter) in pure Go by default. With cgo enabled, two faster optional backends are available:
 
 - **`-tags jrep_cgo`**: C tree-sitter runtime with official grammars for JavaScript, TypeScript, TSX, Go, Python, Rust, C, C++, Java, Ruby, JSON, and HTML.
-- **`-tags jrep_tsasm`**: [tsasm](https://github.com/K1erans/tsasm) runtime for Go, C, Java, and JSON.
+- **`-tags jrep_tsasm`**: [tsasm](https://github.com/K1erans/tsasm) runtime for Go, C, Java, and JSON. With `JREP_PARSER='*=tsasm'` it splits a Go-stdlib corpus about 14 times faster than the default routing (see Performance below); languages tsasm lacks still go to gotreesitter.
 
 Route languages with `$JREP_PARSER` or `chunk.Options.Parsers`, e.g. `JREP_PARSER='typescript=c,tsx=c'` or `JREP_PARSER='*=tsasm'`. Compare backends with `go run -tags jrep_cgo ./internal/parsebench <paths>`.
 
@@ -155,6 +155,11 @@ A CLI search that calls Jev starts a small helper process, `jrep --internal-rela
 | Go AST chunk splitting (5,000 functions) | **233 MB/s** | `go/parser` fast path |
 | Reworded retry narrowing (`--refine`) | **~9% cost** | Re-asks only top 300 chunks from an earlier cached question |
 | Exhaustive answer-bookkeeping verification | **1.68M searches / 9 s** | `search/exhaustive_test.go` |
+| `tsasm` parse alone (Go files of a Go-stdlib corpus, 16.5 MB) | **71.3 MB/s** | One thread, `-tags jrep_tsasm` |
+| `chunk.Split` with `JREP_PARSER='*=tsasm'` (1,137 files, 16.6 MB of Go, C and JSON) | **58.6 MB/s** · **337-377 MB/s** | One thread · 16 workers; the default routing splits the same files at 4.1 MB/s · 4.8 MB/s, as big declarations and C and JSON files fall back to gotreesitter |
+| Warm end-to-end search with `-tags jrep_tsasm` (1,133 files, 18.8K chunks) | **35 ms** | `JREP_PARSER='*=tsasm'`, every answer cached |
+
+The `tsasm` rows were measured on an Intel i9-13905H (16 threads, WSL2) against corpora built from Go's standard library (`net`, `crypto`, `encoding`, `runtime`, `cmd/compile` and `go`, without tests); the rows above them are unchanged.
 
 TLA+ models under [`verification/`](verification) verify the adaptive rate limiter (`rate-limit`), connection sharing and relay (`conn-gate`), SQLite cache (`cache-store`), and concurrent search pipeline (`search-pipeline`). Run `verification/check.sh` (or `--mutants`) with Java installed.
 
